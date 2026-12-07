@@ -5,18 +5,11 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from pathlib import Path
-
+from src.application.commands import register_commands
 __version__ = "0.2.0"
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 
-PLANNED_COMMANDS = (
-    "train",
-    "tune",
-    "evaluate",
-    "cluster",
-    "predict",
-)
 
 
 def _analyze_command(args: argparse.Namespace) -> int:
@@ -157,12 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     analyze_parser.set_defaults(handler=_analyze_command)
 
-    for command in PLANNED_COMMANDS:
-        subparser = subparsers.add_parser(
-            command,
-            help="Awaiting model integration.",
-        )
-        subparser.set_defaults(handler=_pending_command)
+    register_commands(subparsers)
 
     return parser
 
