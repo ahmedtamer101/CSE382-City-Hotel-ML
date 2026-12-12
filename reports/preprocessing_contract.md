@@ -4,7 +4,7 @@
 
 ```bash
 pip install -r requirements.txt
-# put the City Hotel file at data/raw/H2.csv
+# put the City Hotel file at data/H2.csv
 python -m src.preprocessing.run --config configs/preprocessing.yaml
 python -m pytest -q tests
 ```
