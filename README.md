@@ -3,7 +3,7 @@
 End-to-end machine-learning project for **CSE382 — Introduction to Machine Learning**: regression of `ADR`, classification of `IsCanceled`, and unsupervised clustering of City Hotel bookings.
 
 - **GitHub repository:** https://github.com/ahmedtamer101/CSE382-City-Hotel-ML
-- **Submitted commit SHA:** `<fill in with: git rev-parse HEAD — after the final commit of this milestone>`
+- **Submitted commit SHA:** `f15ca0437714828306b57b4ef2d8f20e0f36354b`
 - **Current milestone:** Milestone 1 (data preparation and untuned baselines) — complete. Milestone 2 plan: [`docs/milestone2_task_plan.md`](docs/milestone2_task_plan.md).
 - **Milestone 1 progress report:** [`reports/milestone1_progress_report.md`](reports/milestone1_progress_report.md)
 
