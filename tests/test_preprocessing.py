@@ -33,7 +33,9 @@ def test_schema_check_rejects_wrong_file(fake_h2):
 def test_standardize_fixes_padding_and_hidden_missing(fake_h2):
     s = standardize(fake_h2)
     assert not s["Meal"].str.contains(" $", regex=True).any()
-    assert "NULL" not in set(s["Agent"]) and "None" in set(s["Agent"])
+    absent = fake_h2["Agent"].str.strip().eq("NULL")
+    assert absent.any() and s["Agent"].isna().equals(absent)
+    assert set(s.loc[~absent, "Agent"]) == {"1", "9", "14"}
     assert s["Company"].isna().mean() > 0.8
     assert "Undefined" not in set(s["MarketSegment"].dropna())
 

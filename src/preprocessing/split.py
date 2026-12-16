@@ -1,18 +1,11 @@
-"""Reproducible, leakage-safe train / validation / test split.
-
-Why grouped? H2 has no booking ID and 32.65 % of rows are exact duplicates
-(mostly identical group bookings). They are kept because they are real bookings,
-but identical rows are forced into the SAME split; otherwise a model could be
-"tested" on a copy of a training row and look better than it really is.
-"""
+"""Historical Milestone 1 grouping and split helpers for replay and fixtures."""
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
-# ReservationStatusDate is excluded from the key so that bookings identical in
-# every predictor but different only in the post-outcome date stay together too.
+# The historical key includes outcomes and unused fields other than status date.
 _GROUP_KEY_EXCLUDE = {"ReservationStatusDate"}
 
 
@@ -25,7 +18,7 @@ def assign_groups(df: pd.DataFrame, source_columns: list[str]) -> pd.Series:
 
 def make_splits(df: pd.DataFrame, groups: pd.Series, stratify_on: str = "IsCanceled",
                 test_folds: int = 5, val_folds: int = 4, seed: int = 42) -> pd.Series:
-    """Return a Series with values 'train' / 'val' / 'test' (~60/20/20)."""
+    """Return the historical 60/20/20 assignment for explicitly supplied rows."""
     y = df[stratify_on].to_numpy()
     idx = np.arange(len(df))
 
@@ -43,6 +36,8 @@ def make_splits(df: pd.DataFrame, groups: pd.Series, stratify_on: str = "IsCance
 
 
 def split_summary(df: pd.DataFrame) -> pd.DataFrame:
+    if not df["Split"].isin(["train", "val"]).all():
+        raise ValueError("Outcome summaries require development-only rows")
     g = df.groupby("Split")
     out = pd.DataFrame({
         "rows": g.size(),
@@ -51,4 +46,4 @@ def split_summary(df: pd.DataFrame) -> pd.DataFrame:
         "ADR_mean": g["ADR"].mean().round(2),
         "unique_groups": g["GroupId"].nunique(),
     })
-    return out.reindex(["train", "val", "test"])
+    return out.reindex(["train", "val"])

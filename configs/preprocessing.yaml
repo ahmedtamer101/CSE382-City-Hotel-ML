@@ -1,5 +1,5 @@
 # Preprocessing + split configuration (Member 2 — Preprocessing, Feature Design & Leakage)
-# Every downstream member must use these splits; do not re-split the data yourself.
+# Historical Milestone 1 reproduction reference. Phase 1C uses development manifests.
 
 seed: 42
 
@@ -12,14 +12,14 @@ paths:
 
 split:
   # 60 / 20 / 20 train / validation / test, stratified on IsCanceled,
-  # grouped so identical bookings never fall in two different splits.
+  # historical GroupId grouping, which does not establish predictor isolation.
   stratify_on: IsCanceled
   test_folds: 5        # 1 of 5 folds  -> 20 % test
   val_folds: 4         # 1 of 4 folds of the remainder -> 20 % validation
   cv_folds: 5          # recommended GroupKFold/StratifiedGroupKFold folds on train(+val)
 
 cleaning:
-  adr_max: 1000             # ADR above this is a data-entry error (single 5,400 value)
+  adr_max: 1000             # historical cap; the cause of the single 5,400 value is unverified
   drop_zero_guests: true    # Adults + Children + Babies == 0 is not a valid booking
   regression_min_nights: 1  # ADR is undefined for 0-night stays -> excluded from regression only
 

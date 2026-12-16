@@ -13,7 +13,7 @@ The source contains **79,330 bookings and 31 variables**. The source labels are 
 
 | Finding | Observed result | Recommended action |
 |---|---|---|
-| Actual missing `Country` | 24 rows (~0.03%) | Investigate and document unknown-country handling. |
+| Textual missing `Country` | 24 rows (~0.03%) | Investigate and document unknown-country handling. |
 | Actual missing `Children` | 4 rows (~0.005%) | Consider imputation only within an approved preprocessing design. |
 | Textual `NULL` in `Agent` | 8,131 rows (10.25%) | Determine whether `NULL` means a booking without an agent; consider a distinct missing/direct-booking category. |
 | Textual `NULL` in `Company` | 75,641 rows (95.35%) | Establish whether `NULL` means no company affiliation; do not blindly drop or mean-impute. |
@@ -23,7 +23,7 @@ The source contains **79,330 bookings and 31 variables**. The source labels are 
 | Negative `LeadTime`, `ADR`, or guest counts | None found | No action indicated by these checks. |
 | `ADR` above 1,000 | 1 record; maximum 5,400 | Inspect extreme record; statistical rarity alone does not prove an error. |
 
-**Missing-value caveat:** Default `pandas.read_csv()` does not necessarily interpret all textual sentinels identically. The above counts were obtained by testing object values for markers including `NULL`, while `isna()` reported `Country` and `Children`. The cleaning contract must explicitly define recognized sentinels.
+**Missing-value caveat:** Default `pandas.read_csv()` does not necessarily interpret all textual sentinels identically. The saved audit used blanks as parser-level missing and counted other text markers separately. Country has 24 textual missing markers in that mode. Four Children entries became missing after numeric conversion. The exploratory notebook uses pandas defaults and the public mirror, so its missing counts can differ. The cleaning contract must explicitly define recognized sentinels.
 
 ## 3. Descriptive statistics and distributions
 
@@ -102,9 +102,9 @@ Other notable numeric correlations: `IsRepeatedGuest` vs. `PreviousBookingsNotCa
 Run the accompanying script from the repository root after installing `pandas`, `numpy`, `matplotlib`, and `seaborn`:
 
 ```bash
-python -m src.data.eda --data data/H2.csv --out outputs/eda
+python -m src.data.eda --data data/H2.csv --out <new-directory>
 ```
 
-If the CSV is absent, the script can read the documented public mirror directly. It writes summary CSV files and figures under `outputs/eda/` without editing the source dataset. The exploratory notebook is `notebooks/01_Data_Understanding_EDA.ipynb`.
+The script requires the local dataset and validates its checksum. Its default audit projects structural fields without supervised outcomes or row fingerprints. Outcome summaries require an attested raw development manifest. Committed tables retain their historical whole-corpus scope. The exploratory notebook is a historical reference.
 
 **Status:** EDA findings documented for Milestone 1. Model-specific feature selection and cleaning decisions remain pending joint review with the preprocessing owner.
