@@ -143,7 +143,7 @@ def build_clustering_preprocessor(
         steps=(
             (
                 "imputer",
-                SimpleImputer(strategy=config.numeric_imputation_strategy),
+                SimpleImputer(strategy=config.numeric_imputation_strategy, keep_empty_features=True),
             ),
             ("log1p", NonNegativeLog1pTransformer()),
             ("scaler", StandardScaler()),
@@ -153,7 +153,7 @@ def build_clustering_preprocessor(
         steps=(
             (
                 "imputer",
-                SimpleImputer(strategy=config.numeric_imputation_strategy),
+                SimpleImputer(strategy=config.numeric_imputation_strategy, keep_empty_features=True),
             ),
             ("scaler", StandardScaler()),
         )

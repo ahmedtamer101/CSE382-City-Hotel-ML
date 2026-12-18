@@ -46,6 +46,7 @@ from src.clustering.features import (
     MODEL_FEATURE_COLUMNS,
     clean_categorical_values,
 )
+from src.preprocessing.io import publish_run
 
 
 FIGURE_FILES: Final[dict[str, str]] = {
@@ -60,6 +61,12 @@ PROFILE_INPUTS: Final[tuple[str, ...]] = (
     "LeadTime", "TotalNights", "MarketSegment", "DepositType",
 )
 COLORS: Final[tuple[str, ...]] = ("#2364AA", "#F18F01", "#6B4E9B")
+
+
+def _cluster_color(cluster: int):
+    if cluster < len(COLORS):
+        return COLORS[cluster]
+    return plt.get_cmap("tab20")((cluster - len(COLORS)) % 20)
 
 
 def prepare_plot_data(baseline: KMeansBaselineResult) -> pd.DataFrame:
@@ -92,8 +99,8 @@ def prepare_plot_data(baseline: KMeansBaselineResult) -> pd.DataFrame:
     frame = frame.loc[:, PROFILE_INPUTS]
     for column in ("LeadTime", "TotalNights"):
         numeric = pd.to_numeric(frame[column], errors="raise")
-        if not np.isfinite(numeric).all() or (numeric < 0).any():
-            raise ValueError(f"{column} must be finite and nonnegative for plotting.")
+        if np.isinf(numeric).any() or (numeric < 0).any():
+            raise ValueError(f"{column} must be nonnegative and finite where observed.")
         frame[column] = numeric
     frame["cluster_id"] = labels.copy()
     return frame
@@ -127,9 +134,13 @@ def fit_pca_projection(
         dense = np.asarray(matrix)
     if not np.isfinite(dense).all():
         raise ValueError("PCA input contains NaN or infinity.")
+    if np.all(dense == dense[0]):
+        raise ValueError("PCA variance is undefined for a constant feature matrix.")
     model = PCA(n_components=2, svd_solver="randomized", random_state=seed)
     coordinates = model.fit_transform(dense)
     variance = [float(value) for value in model.explained_variance_ratio_]
+    if not np.isfinite(variance).all():
+        raise ValueError("PCA did not produce finite explained variance ratios.")
     metadata = {
         "method": "centered_PCA",
         "solver": "randomized",
@@ -158,7 +169,7 @@ def plot_cluster_sizes(frame: pd.DataFrame, path: Path) -> None:
     counts = _cluster_counts(frame)
     figure, axis = plt.subplots(figsize=(8, 5))
     positions = np.arange(len(counts))
-    bars = axis.bar(positions, counts.to_numpy(), color=COLORS[:len(counts)])
+    bars = axis.bar(positions, counts.to_numpy(), color=[_cluster_color(i) for i in counts.index])
     axis.set_xticks(positions, [f"Cluster {i}" for i in counts.index])
     axis.set_ylabel("Bookings (count)")
     axis.set_title("City Hotel bookings by K-Means cluster")
@@ -178,14 +189,15 @@ def plot_cluster_sizes(frame: pd.DataFrame, path: Path) -> None:
 def plot_lead_time(frame: pd.DataFrame, path: Path) -> None:
     figure, axis = plt.subplots(figsize=(9, 5.5))
     for cluster in sorted(frame["cluster_id"].unique()):
-        values = np.sort(frame.loc[frame.cluster_id == cluster, "LeadTime"].to_numpy())
+        values = np.sort(frame.loc[frame.cluster_id == cluster, "LeadTime"].dropna().to_numpy())
         axis.step(
             values, np.arange(1, len(values) + 1) / len(values) * 100,
             where="post", label=f"Cluster {cluster} (n={len(values):,})",
-            color=COLORS[int(cluster)], linewidth=2,
+            color=_cluster_color(cluster), linewidth=2,
         )
     axis.set(xlabel="Lead time (days before arrival)", ylabel="Bookings at or below value (%)",
-             title="Lead time distribution by cluster", xlim=(0, frame.LeadTime.max()), ylim=(0, 101))
+             title="Lead time distribution by cluster",
+             xlim=(0, max(1, frame.LeadTime.max())), ylim=(0, 101))
     axis.grid(alpha=0.2)
     axis.legend(loc="lower right", frameon=True)
     _save_figure(figure, path)
@@ -197,6 +209,9 @@ def plot_total_nights(frame: pd.DataFrame, path: Path, *, display_max: int = 10)
         raise ValueError("display_max must be positive.")
     groups = sorted(frame["cluster_id"].unique())
     labels = [str(i) for i in range(display_max + 1)] + [f">{display_max}"]
+    has_missing = frame.TotalNights.isna().any()
+    if has_missing:
+        labels.append("Unknown")
     positions = np.arange(len(labels))
     width = 0.78 / len(groups)
     figure, axis = plt.subplots(figsize=(10.5, 5.5))
@@ -204,8 +219,10 @@ def plot_total_nights(frame: pd.DataFrame, path: Path, *, display_max: int = 10)
         values = frame.loc[frame.cluster_id == cluster, "TotalNights"]
         percentages = [float(values.eq(i).mean() * 100) for i in range(display_max + 1)]
         percentages.append(float(values.gt(display_max).mean() * 100))
+        if has_missing:
+            percentages.append(float(values.isna().mean() * 100))
         axis.bar(positions + (index - (len(groups) - 1) / 2) * width,
-                 percentages, width=width, color=COLORS[int(cluster)],
+                 percentages, width=width, color=_cluster_color(cluster),
                  label=f"Cluster {cluster}")
     axis.set_xticks(positions, labels)
     axis.set(xlabel="Total nights booked", ylabel="Within-cluster bookings (%)",
@@ -233,7 +250,7 @@ def plot_category_percentages(frame: pd.DataFrame, column: str, path: Path) -> N
         selected = categories.loc[frame.cluster_id.eq(cluster)]
         percentages = selected.value_counts(normalize=True).reindex(order, fill_value=0) * 100
         axis.bar(positions + (index - (len(groups) - 1) / 2) * width,
-                 percentages, width=width, color=COLORS[int(cluster)],
+                 percentages, width=width, color=_cluster_color(cluster),
                  label=f"Cluster {cluster}")
     axis.set_xticks(positions, order, rotation=30 if len(order) > 4 else 0, ha="right" if len(order) > 4 else "center")
     axis.set(xlabel=column, ylabel="Within-cluster bookings (%)",
@@ -252,14 +269,14 @@ def plot_pca(
     values = validate_labels(labels, len(coordinates))
     if coordinates.shape != (len(values), 2) or len(variance) != 2:
         raise ValueError("PCA plot requires two scores and two variance ratios.")
-    if not np.isfinite(coordinates).all():
+    if not np.isfinite(coordinates).all() or not np.isfinite(variance).all():
         raise ValueError("PCA scores contain NaN or infinity.")
     figure, axis = plt.subplots(figsize=(9, 6.5))
     for cluster in np.unique(values):
         selected = indices[values[indices] == cluster]
         axis.scatter(
             coordinates[selected, 0], coordinates[selected, 1],
-            s=11, alpha=0.42, color=COLORS[int(cluster)], rasterized=True,
+            s=11, alpha=0.42, color=_cluster_color(cluster), rasterized=True,
             label=f"Cluster {cluster} (n={len(selected):,} shown)",
         )
     axis.set(
@@ -292,6 +309,10 @@ def render_visualizations(
         baseline, dense_budget_bytes=dense_budget_bytes, seed=seed
     )
     figure_dir = output_dir / "figures"
+    existing = [output_dir / "visualization_metadata.json",
+                *(figure_dir / name for name in FIGURE_FILES.values())]
+    if any(path.exists() or path.is_symlink() for path in existing):
+        raise FileExistsError("Visualization outputs already exist; use a new directory.")
     figure_dir.mkdir(parents=True, exist_ok=True)
     plot_cluster_sizes(frame, figure_dir / FIGURE_FILES["sizes"])
     plot_lead_time(frame, figure_dir / FIGURE_FILES["lead_time"])
@@ -302,7 +323,7 @@ def render_visualizations(
              indices, figure_dir / FIGURE_FILES["pca"])
     descriptions = {
         "sizes": ("verified fixed K-Means labels", "all_rows"),
-        "lead_time": ("LeadTime in original days; verified labels", "all_rows"),
+        "lead_time": ("LeadTime in original days; verified labels", "observed_lead_time"),
         "total_nights": ("TotalNights in original nights; verified labels; >10 tail", "all_rows"),
         "market_segment": ("original MarketSegment; verified labels", "all_rows"),
         "deposit_type": ("original DepositType; verified labels", "all_rows"),
@@ -318,8 +339,11 @@ def render_visualizations(
         "baseline_inertia": baseline.metrics["inertia"],
         "dataset_rows": len(frame),
         "cluster_counts": {str(i): int(n) for i, n in _cluster_counts(frame).items()},
-        "label_source": "reproduced fixed Phase 3 K-Means baseline; no PCA refit of labels",
+        "label_source": "reproduced fixed K-Means baseline; no PCA refit of labels",
         "outcome_fields_used": False,
+        "missing_lead_time_by_cluster": {
+            str(i): int(group.LeadTime.isna().sum()) for i, group in frame.groupby("cluster_id")
+        },
         "scatter_sample": {
             "method": "proportional_stratified_without_replacement",
             "seed": seed,
@@ -334,31 +358,40 @@ def render_visualizations(
         ],
     }
     (output_dir / "visualization_metadata.json").write_text(
-        json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(metadata, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
     )
     return metadata
 
 
-def _verify_evaluation(baseline: KMeansBaselineResult, output_dir: Path) -> None:
-    """Check that the recomputed fixed evaluation matches committed Phase 4."""
-    with (output_dir / "evaluation_metrics.json").open(encoding="utf-8") as stream:
+def _verify_evaluation(baseline: KMeansBaselineResult, reference_dir: Path) -> dict:
+    """Check that the recomputed fixed evaluation matches the committed baseline evaluation."""
+    with (reference_dir / "evaluation_metrics.json").open(encoding="utf-8") as stream:
         expected = json.load(stream)
-    with (output_dir / "evaluation_metadata.json").open(encoding="utf-8") as stream:
+    with (reference_dir / "evaluation_metadata.json").open(encoding="utf-8") as stream:
         expected_metadata = json.load(stream)
     if expected_metadata["dataset_sha256"] != baseline.metadata["dataset_sha256"]:
         raise ValueError("Evaluation dataset checksum differs from the baseline.")
-    actual = evaluate_baseline(baseline)
+    actual = evaluate_baseline(baseline, max_samples=expected_metadata["sample_max_rows"],
+                               seed=expected_metadata["sample_seed"],
+                               dense_budget_bytes=expected_metadata["dense_budget_bytes"])
+    sample_keys = ("sample_method", "sample_seed", "sample_max_rows", "sample_rows",
+                   "sample_cluster_counts", "dbi_rows")
+    if any(actual.metadata[key] != expected_metadata[key] for key in sample_keys):
+        raise ValueError("Evaluation sampling metadata does not match.")
     for metric in ("silhouette_score", "davies_bouldin_index"):
         if not np.isclose(actual.metrics[metric], expected[metric], rtol=1e-9, atol=1e-9):
             raise ValueError(f"Committed {metric} does not match reproduced evaluation.")
     if actual.metrics["cluster_sizes"] != expected["cluster_sizes"]:
         raise ValueError("Committed evaluation cluster sizes do not match the fitted labels.")
+    return {key: actual.metadata[key] for key in sample_keys}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Render verified City Hotel clustering figures.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
+    parser.add_argument("--baseline-reference-dir", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
+    parser.add_argument("--evaluation-reference-dir", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
     parser.add_argument("--sample-size", type=int, default=DEFAULT_SAMPLE_SIZE)
     parser.add_argument("--seed", type=int, default=DEFAULT_SAMPLE_SEED)
     parser.add_argument(
@@ -368,24 +401,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        data = load_h2_dataset(args.dataset)
+        data = (load_h2_dataset(args.dataset, expected_rows=None) if args.allow_alternate_dataset
+                else load_h2_dataset(args.dataset))
         sha = compute_sha256(args.dataset)
         validate_dataset_identity(
             sha,
             args.output_dir,
             allow_alternate_dataset=args.allow_alternate_dataset,
         )
-        baseline = run_kmeans_baseline(data, dataset_sha256=sha,
-                                       dataset_path=args.dataset.as_posix())
-        verify_committed_baseline(
-            baseline, args.output_dir / "baseline_metrics.json",
-            args.output_dir / "baseline_cluster_sizes.csv",
-            args.output_dir / "baseline_metadata.json", sha,
-        )
-        _verify_evaluation(baseline, args.output_dir)
-        metadata = render_visualizations(
-            baseline, args.output_dir, sample_size=args.sample_size, seed=args.seed
-        )
+        with publish_run(args.output_dir) as stage:
+            baseline = run_kmeans_baseline(data, dataset_sha256=sha, dataset_path=args.dataset.as_posix())
+            reference = args.baseline_reference_dir
+            verify_committed_baseline(
+                baseline, reference / "baseline_metrics.json",
+                reference / "baseline_cluster_sizes.csv", reference / "baseline_metadata.json", sha,
+            )
+            sample = _verify_evaluation(baseline, args.evaluation_reference_dir)
+            metadata = render_visualizations(
+                baseline, stage, sample_size=args.sample_size, seed=args.seed
+            )
+            metadata["evaluation_reference_sample"] = sample
+            (stage / "visualization_metadata.json").write_text(
+                json.dumps(metadata, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
     except (OSError, ValueError, KeyError, pd.errors.ParserError) as error:
         print(f"clustering visualization failed: {error}", file=sys.stderr)
         return 2
