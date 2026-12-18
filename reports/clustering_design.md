@@ -108,16 +108,16 @@ This interface agreement is **pending team approval**. No Member 2 file was modi
 
 ### Separate main-branch archive blocker
 
-The same fetched `origin/main` contains tracked `Classification.zip` (blob `9c897eebb7ec832eef6b1419c868686c7ec5c8aa`). In-memory archive inspection found `data/splits/train.csv`, `val.csv`, and `test.csv`, plus three fitted `artifacts/classification/*.joblib` models. This bypasses the repository's ignore rules and the submission rule excluding fitted models and pipelines. It is a team-level integration blocker, not a clustering change. The repository coordinator should remove the archive from tracked `main`, retain only source/report/aggregate outputs, and add an archive-content check or an approved submission-archive policy.
+An earlier main revision contained `Classification.zip` with legacy fitted binaries and splits. The audited base c3b7d3e has no tracked archive. Check the course ZIP separately for nested datasets and serialized pipelines.
 
 ## Reproduction
 
 ```powershell
 python --version  # exact recorded environment: Python 3.14.7
 python -m pip install -r requirements.txt -c constraints/clustering-milestone1.txt
-python -m src.clustering.experiment --dataset data/H2.csv --output-dir outputs/clustering
-python -m src.clustering.evaluation --dataset data/H2.csv --output-dir outputs/clustering --sample-size 3000 --seed 42
-python -m src.clustering.visualization --dataset data/H2.csv --output-dir outputs/clustering --sample-size 3000 --seed 42
+python -m src.clustering.experiment --dataset data/H2.csv --output-dir <new-baseline-directory>
+python -m src.clustering.evaluation --dataset data/H2.csv --output-dir <new-evaluation-directory> --baseline-reference-dir outputs/clustering --sample-size 3000 --seed 42
+python -m src.clustering.visualization --dataset data/H2.csv --output-dir <new-figures-directory> --baseline-reference-dir outputs/clustering --evaluation-reference-dir outputs/clustering --sample-size 3000 --seed 42
 python -m pytest -q
 ```
 
