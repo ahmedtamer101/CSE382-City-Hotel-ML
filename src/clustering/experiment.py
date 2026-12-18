@@ -2,13 +2,14 @@
 
 The module intentionally performs no cluster-count search, hyperparameter
 optimization, internal metric calculation, visualization, or model
-serialization. It reuses the clustering-owned Phase 2 feature contract and
+serialization. It reuses the dedicated clustering feature contract and
 preprocessing pipeline, then records a small set of factual baseline outputs.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import platform
@@ -29,6 +30,7 @@ from sklearn.cluster import KMeans
 from sklearn.exceptions import ConvergenceWarning
 
 from src.clustering.features import (
+    CLUSTERING_INPUT_ALLOWLIST,
     ClusteringFeatureBundle,
     EXPECTED_SOURCE_COLUMNS,
     LEAKAGE_COLUMNS,
@@ -36,6 +38,7 @@ from src.clustering.features import (
     build_booking_characteristics,
 )
 from src.clustering.pipeline import build_clustering_pipeline
+from src.preprocessing.io import publish_run
 
 
 EXPECTED_H2_ROWS: Final[int] = 79_330
@@ -50,7 +53,7 @@ OFFICIAL_OUTPUT_DIRECTORY: Final[Path] = (
 DEFAULT_OUTPUT_DIRECTORY: Final[Path] = OFFICIAL_OUTPUT_DIRECTORY
 REPRODUCTION_COMMAND: Final[str] = (
     "python -m src.clustering.experiment --dataset data/H2.csv "
-    "--output-dir outputs/clustering"
+    "--output-dir <new-run-directory>"
 )
 CLUSTER_SIZE_COLUMNS: Final[tuple[str, ...]] = (
     "cluster_id",
@@ -198,27 +201,27 @@ def load_h2_dataset(
     *,
     expected_rows: int | None = EXPECTED_H2_ROWS,
 ) -> pd.DataFrame:
-    """Load H2 with its documented textual missing markers and exact schema."""
+    """Read fitting fields and post-fit deposit values; preserve the 31-column schema."""
     if not path.is_file():
         raise FileNotFoundError(f"H2 dataset not found: {path}")
 
-    data = pd.read_csv(
-        path,
-        skipinitialspace=True,
-        na_values=["NULL", "NA"],
-        low_memory=False,
-    )
-    if tuple(data.columns) != EXPECTED_SOURCE_COLUMNS:
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        header = tuple(next(csv.reader(stream), []))
+    if header != EXPECTED_SOURCE_COLUMNS:
         raise ValueError(
             "H2 schema mismatch: expected the exact 31 source columns in "
             "their documented order."
         )
+    data = pd.read_csv(
+        path, usecols=[*CLUSTERING_INPUT_ALLOWLIST, "DepositType"],
+        skipinitialspace=True, na_values=["NULL", "NA"], low_memory=False,
+    )
     if expected_rows is not None and len(data) != expected_rows:
         raise ValueError(
             f"H2 row-count mismatch: expected {expected_rows:,}, "
             f"found {len(data):,}."
         )
-    return data
+    return data.reindex(columns=list(EXPECTED_SOURCE_COLUMNS))
 
 
 def _matrix_statistics(matrix) -> dict[str, int | float | str | bool]:
@@ -322,6 +325,8 @@ def run_kmeans_baseline(
         raise AssertionError("K-Means returned a label outside the configured range.")
 
     counts = np.bincount(labels, minlength=config.n_clusters)
+    if np.any(counts == 0):
+        raise ValueError(f"K-Means populated {np.count_nonzero(counts)} of {config.n_clusters} requested clusters")
     cluster_sizes = pd.DataFrame(
         {
             "cluster_id": np.arange(config.n_clusters, dtype=int),
@@ -388,6 +393,8 @@ def write_baseline_outputs(
         "cluster_sizes": output_directory / "baseline_cluster_sizes.csv",
         "metadata": output_directory / "baseline_metadata.json",
     }
+    if any(path.exists() or path.is_symlink() for path in paths.values()):
+        raise FileExistsError("Baseline outputs already exist; use a new directory.")
     paths["metrics"].write_text(
         json.dumps(result.metrics, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
@@ -443,20 +450,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_iter=args.max_iter,
     )
     try:
-        data = load_h2_dataset(args.dataset)
+        data = (load_h2_dataset(args.dataset, expected_rows=None) if args.allow_alternate_dataset
+                else load_h2_dataset(args.dataset))
         dataset_sha256 = compute_sha256(args.dataset)
         validate_dataset_identity(
             dataset_sha256,
             args.output_dir,
             allow_alternate_dataset=args.allow_alternate_dataset,
         )
-        result = run_kmeans_baseline(
-            data,
-            config,
-            dataset_sha256=dataset_sha256,
-            dataset_path=args.dataset.as_posix(),
-        )
-        paths = write_baseline_outputs(result, args.output_dir)
+        with publish_run(args.output_dir) as stage:
+            result = run_kmeans_baseline(
+                data, config, dataset_sha256=dataset_sha256, dataset_path=args.dataset.as_posix(),
+            )
+            paths = write_baseline_outputs(result, stage)
     except (FileNotFoundError, OSError, ValueError, pd.errors.ParserError) as error:
         print(f"clustering baseline failed: {error}", file=sys.stderr)
         return 2
@@ -469,7 +475,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"iterations={result.metrics['n_iterations']}"
     )
     for name, path in paths.items():
-        print(f"{name}: {path}")
+        print(f"{name}: {args.output_dir / path.name}")
     return 0
 
 
