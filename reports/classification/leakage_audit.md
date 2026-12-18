@@ -1,25 +1,22 @@
 # Preliminary leakage audit - classification (target: `IsCanceled`)
 
-**Prediction point:** the moment a booking is created/confirmed, before arrival. The model should only use
-information known then. Predicting whether a booking will be canceled.
+**Proposed prediction point:** booking confirmation, before arrival. The table and ablations below describe historical experiments. The confirmation-time contract excludes both published DepositType and ADR.
 
 ## Already removed upstream (not present in the supplied splits)
 Fields that reveal or follow the outcome: `ReservationStatus`, `ReservationStatusDate`, `AssignedRoomType`,
 `BookingChanges`, `RequiredCarParkingSpaces`. Confirm with the team that these stay excluded for all tasks.
 
 ## Handled by design
-- **Duplicate bookings across splits:** splits are grouped by `GroupId` (0 groups shared between train/val/test).
-  ~35% of train rows are exact duplicates of another row; CV uses `StratifiedGroupKFold` so duplicates never
-  straddle folds.
+- **Historical grouping:** GroupIds were disjoint. Validation shared 681 default predictor vectors with training. Equal inputs indicate dependence and cannot establish booking identity.
 - **`GroupId`** is an identifier, never used as a feature.
 - **Preprocessing leakage:** imputers, scalers and encoders are fitted inside the pipeline on train only.
-- **Test set** not loaded by any Milestone 1 script.
+- **Holdout access:** Baseline and ablation scoring used development files. Historical separate EDA reported holdout labels descriptively.
 
 ## Features flagged for review
 | Feature | Evidence | Concern | Decision for M1 |
 |---|---|---|---|
-| `DepositType` | `Non Refund` bookings are 99.8% canceled (7,966 train rows); best single feature (val AUC 0.693) | Known to be a data/policy artifact of this hotel rather than guest behavior; is known at booking time, so not temporal leakage, but a shortcut | Kept; reported with and without |
-| `ADR` | `ADR = 0` rows cancel 10% vs 42% overall | Price can be revised after booking/cancellation; 0 marks complimentary stays | Kept; flagged |
+| `DepositType` | `Non Refund` bookings are 99.8% canceled (7,966 train rows); best single feature (val AUC 0.693) | Derived using payments through arrival or cancellation. Confirmation-time availability is unsupported | Kept; reported with and without |
+| `ADR` | `ADR = 0` rows cancel 10% vs 42% overall | The published label is transaction-derived, and a booking-time quote would be a distinct feature | Kept; flagged |
 | `TotalOfSpecialRequests` | 3rd strongest single feature (AUC 0.679) | Requests can be added after booking is created | Kept; flagged |
 | `DaysInWaitingList` | rare (4.8% > 0) | Accumulates over time before confirmation | Kept; flagged |
 
