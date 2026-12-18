@@ -4,7 +4,7 @@ End-to-end machine-learning project for **CSE382 — Introduction to Machine Lea
 
 - **GitHub repository:** https://github.com/ahmedtamer101/CSE382-City-Hotel-ML
 - **Current milestone:** Milestone 2 (model tuning and comparison, dimensionality reduction, CLI and Streamlit application).
-- **Milestone 2 submitted commit SHA:** `<TO BE ADDED AFTER THE FINAL MERGE>`
+- **Milestone 2 submitted commit SHA:** `919e65fcd4b4ee66eddc09bb8892fed47d378950`
 - **Milestone 1 submitted commit SHA:** `f15ca0437714828306b57b4ef2d8f20e0f36354b`
 - **Historical Milestone 2 planning record:** [`docs/milestone2_task_plan.md`](docs/milestone2_task_plan.md).
 - **Milestone 1 progress report:** [`reports/milestone1_progress_report.md`](reports/milestone1_progress_report.md)
@@ -70,7 +70,7 @@ Start the dashboard with `& $py -B -m streamlit run app.py`.
 
 ## Development workflow
 
-The submitted SHA above identifies Milestone 1. The corrected development workflows use the approved confirmation-v1 feature contract and predictor-groups-v1 grouping. Reproduction uses attested task inputs. Earlier reports document the original experiments and their limitations.
+The Milestone 2 SHA above is the integrated main commit that this README update follows; the Milestone 1 SHA identifies the earlier submission. The corrected development workflows use the approved confirmation-v1 feature contract and predictor-groups-v1 grouping. Reproduction uses attested task inputs. Earlier reports document the original experiments and their limitations.
 
 Use the existing environment and run from the repository root. The corrected development workflow was verified with Python 3.14.7, scikit-learn 1.9.1, pandas 3.1.0, NumPy 2.5.4 and SciPy 1.18.1. Clustering pins are recorded in `constraints/clustering-milestone1.txt`.
 
