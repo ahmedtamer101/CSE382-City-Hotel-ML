@@ -11,7 +11,7 @@ FIG_DIR = REPORT_DIR / "figures"
 SEED = 42
 
 TARGET = "IsCanceled"
-GROUP_COL = "GroupId"  # identifies identical/duplicate bookings; used ONLY for grouped CV, never as a feature
+GROUP_COL = "GroupId"  # historical record group; metadata only
 
 # Column groups (match the preprocessing already used for train/val/test)
 NUM_COLS = [
@@ -30,7 +30,7 @@ CAT_COLS = [
 ]
 ALL_FEATURES = NUM_COLS + SKEW_COLS + BIN_COLS + CAT_COLS
 
-# Feature sets used in the leakage / robustness audit
+# Historical feature sets used in the milestone leakage and robustness audit.
 FEATURE_SETS = {
     "all": [],
     # DepositType='Non Refund' is ~99.8% cancelled in this data -> a shortcut, not a booking-behaviour signal
