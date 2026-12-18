@@ -1,4 +1,4 @@
-"""Tests for the Phase 0 command-line foundation."""
+"""Compatibility tests for the project command-line entry point."""
 
 from __future__ import annotations
 
@@ -31,7 +31,9 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0)
         self.assertIn("usage:", normalized_output)
-        self.assertIn("infrastructure only", normalized_output)
+        self.assertIn("city hotel booking-demand ml application", normalized_output)
+        for command in ("analyze", "prepare", "compare", "evaluate", "cluster", "predict", "preflight"):
+            self.assertIn(command, normalized_output)
 
     def test_help_exits_successfully(self) -> None:
         result = run_cli("--help")
@@ -62,4 +64,3 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -27,10 +27,12 @@ from src.clustering.experiment import (
     validate_dataset_identity,
 )
 from src.clustering.features import (
+    ClusteringFeatureBundle,
     LEAKAGE_COLUMNS,
     MODEL_FEATURE_COLUMNS,
     clean_categorical_values,
 )
+from src.preprocessing.io import publish_run
 
 
 DEFAULT_SAMPLE_SIZE: Final[int] = 3_000
@@ -44,11 +46,14 @@ NUMERIC_COLUMNS: Final[tuple[str, ...]] = (
     "LeadTime", "TotalNights", "PartySize", "WeekendShare",
     "PreviousCancellations", "PreviousBookingsNotCanceled",
 )
-PROFILE_COLUMNS: Final[tuple[str, ...]] = (
+PROFILE_BASE_COLUMNS: Final[tuple[str, ...]] = (
     "cluster_id", "count", "percentage",
     *(name for column in NUMERIC_COLUMNS for name in
       (f"{column}_median", f"{column}_q25", f"{column}_q75")),
     "zero_person_count", "zero_night_count",
+)
+PROFILE_COLUMNS: Final[tuple[str, ...]] = (
+    *PROFILE_BASE_COLUMNS,
     *(name for column in CATEGORY_COLUMNS for name in
       (f"{column}_top1", f"{column}_top1_percentage",
        f"{column}_top2", f"{column}_top2_percentage")),
@@ -200,11 +205,21 @@ def build_cluster_profiles(
     baseline: KMeansBaselineResult,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Summarize aligned source rows in original units without mutation."""
-    bundle = baseline.feature_bundle
+    return profile_cluster_labels(
+        baseline.feature_bundle, baseline.labels,
+        category_columns=CATEGORY_COLUMNS,
+    )
+
+
+def profile_cluster_labels(
+    bundle: ClusteringFeatureBundle, labels: np.ndarray, *,
+    category_columns: Sequence[str],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Describe any fitted partition using explicitly selected profile fields."""
     features = bundle.model_features
     source = bundle.source_data
     flags = bundle.edge_case_flags
-    labels = validate_labels(baseline.labels, len(source))
+    labels = validate_labels(labels, len(source))
     if not (len(features) == len(flags) == len(labels)):
         raise ValueError("Source, features, flags, and labels are misaligned.")
     if tuple(features.columns) != MODEL_FEATURE_COLUMNS:
@@ -215,14 +230,19 @@ def build_cluster_profiles(
     frame = features.reset_index(drop=True).copy()
     # DepositType is deliberately excluded from fitting but retained in the
     # untouched source rows for post-fit description by positional alignment.
-    frame["DepositType"] = clean_categorical_values(
-        source["DepositType"].reset_index(drop=True)
-    )
+    if "DepositType" in category_columns:
+        frame["DepositType"] = clean_categorical_values(
+            source["DepositType"].reset_index(drop=True)
+        )
     frame["cluster_id"] = labels
     flag_frame = flags.reset_index(drop=True)
     n_rows = len(frame)
     category_rows: list[dict[str, Any]] = []
     profile_rows: list[dict[str, Any]] = []
+    overall_counts = {
+        column: frame[column].fillna("__MISSING__").value_counts()
+        for column in category_columns
+    }
     for cluster in np.unique(labels):
         part = frame.loc[frame["cluster_id"] == cluster]
         count = len(part)
@@ -239,8 +259,7 @@ def build_cluster_profiles(
         mask = frame["cluster_id"].eq(cluster).to_numpy()
         row["zero_person_count"] = int(flag_frame.loc[mask, "ZeroPersonBooking"].sum())
         row["zero_night_count"] = int(flag_frame.loc[mask, "ZeroNightStay"].sum())
-        for column in CATEGORY_COLUMNS:
-            overall = frame[column].fillna("__MISSING__").value_counts()
+        for column, overall in overall_counts.items():
             selected = part[column].fillna("__MISSING__").value_counts()
             for rank in (1, 2):
                 if len(selected) >= rank:
@@ -261,7 +280,12 @@ def build_cluster_profiles(
                     "lift": cluster_percentage / overall_percentage,
                 })
         profile_rows.append(row)
-    profiles = pd.DataFrame(profile_rows, columns=PROFILE_COLUMNS)
+    category_fields = (
+        f"{column}_top{rank}{suffix}"
+        for column in category_columns for rank in (1, 2)
+        for suffix in ("", "_percentage")
+    )
+    profiles = pd.DataFrame(profile_rows, columns=[*PROFILE_BASE_COLUMNS, *category_fields])
     category_profiles = pd.DataFrame(category_rows, columns=CATEGORY_PROFILE_COLUMNS)
     return profiles, category_profiles
 
@@ -288,6 +312,8 @@ def verify_committed_baseline(
         raise ValueError("Baseline inertia does not match the committed result.")
     if expected_metadata["dataset_sha256"] != dataset_sha256:
         raise ValueError("Dataset SHA-256 does not match the committed baseline.")
+    if expected_metadata["transformed_feature_names"] != list(result.feature_names):
+        raise ValueError("Ordered feature names do not match the baseline reference.")
     if not np.array_equal(result.cluster_sizes["cluster_id"], expected_sizes["cluster_id"]):
         raise ValueError("Baseline cluster IDs do not match.")
     if not np.array_equal(result.cluster_sizes["count"], expected_sizes["count"]):
@@ -320,7 +346,7 @@ def evaluate_baseline(
         "baseline_transformed_features": baseline.metrics["transformed_feature_count"],
         "dataset_sha256": baseline.metadata["dataset_sha256"],
         "package_versions": baseline.metadata["package_versions"],
-        "distance_space": "exact fitted Phase 3 transformed feature matrix",
+        "distance_space": "exact fitted K-Means feature matrix",
         "row_alignment": "original positional order; no rows removed",
         "outcome_fields_used": False,
         **sample_metadata,
@@ -340,8 +366,10 @@ def write_evaluation_outputs(result: EvaluationResult, output_dir: Path) -> dict
         "categories": output_dir / "cluster_category_profiles.csv",
         "metadata": output_dir / "evaluation_metadata.json",
     }
-    paths["metrics"].write_text(json.dumps(result.metrics, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    paths["metadata"].write_text(json.dumps(result.metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if any(path.exists() or path.is_symlink() for path in paths.values()):
+        raise FileExistsError("Evaluation outputs already exist; use a new directory.")
+    paths["metrics"].write_text(json.dumps(result.metrics, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+    paths["metadata"].write_text(json.dumps(result.metadata, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
     result.profiles.to_csv(paths["profiles"], index=False, float_format="%.6f")
     result.category_profiles.to_csv(paths["categories"], index=False, float_format="%.6f")
     return paths
@@ -349,9 +377,10 @@ def write_evaluation_outputs(result: EvaluationResult, output_dir: Path) -> dict
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Reproduce, verify, evaluate, and summarize the committed baseline."""
-    parser = argparse.ArgumentParser(description="Evaluate the fixed Phase 3 K-Means baseline.")
+    parser = argparse.ArgumentParser(description="Evaluate the fixed K-Means baseline.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
+    parser.add_argument("--baseline-reference-dir", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
     parser.add_argument("--sample-size", type=int, default=DEFAULT_SAMPLE_SIZE)
     parser.add_argument("--seed", type=int, default=DEFAULT_SAMPLE_SEED)
     parser.add_argument(
@@ -361,21 +390,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        data = load_h2_dataset(args.dataset)
+        data = (load_h2_dataset(args.dataset, expected_rows=None) if args.allow_alternate_dataset
+                else load_h2_dataset(args.dataset))
         sha = compute_sha256(args.dataset)
         validate_dataset_identity(
             sha,
             args.output_dir,
             allow_alternate_dataset=args.allow_alternate_dataset,
         )
-        baseline = run_kmeans_baseline(data, dataset_sha256=sha, dataset_path=args.dataset.as_posix())
-        verify_committed_baseline(
-            baseline, args.output_dir / "baseline_metrics.json",
-            args.output_dir / "baseline_cluster_sizes.csv",
-            args.output_dir / "baseline_metadata.json", sha,
-        )
-        evaluation = evaluate_baseline(baseline, max_samples=args.sample_size, seed=args.seed)
-        paths = write_evaluation_outputs(evaluation, args.output_dir)
+        with publish_run(args.output_dir) as stage:
+            baseline = run_kmeans_baseline(data, dataset_sha256=sha, dataset_path=args.dataset.as_posix())
+            reference = args.baseline_reference_dir
+            verify_committed_baseline(
+                baseline, reference / "baseline_metrics.json",
+                reference / "baseline_cluster_sizes.csv", reference / "baseline_metadata.json", sha,
+            )
+            evaluation = evaluate_baseline(baseline, max_samples=args.sample_size, seed=args.seed)
+            evaluation.metadata["baseline_reference"] = str(reference.resolve())
+            paths = write_evaluation_outputs(evaluation, stage)
     except (OSError, ValueError, KeyError, pd.errors.ParserError) as error:
         print(f"clustering evaluation failed: {error}", file=sys.stderr)
         return 2
@@ -384,7 +416,7 @@ def main(argv: Sequence[str] | None = None) -> int:
           f"Davies-Bouldin={evaluation.metrics['davies_bouldin_index']:.6f} "
           f"({evaluation.metrics['davies_bouldin_scope']}).")
     for name, path in paths.items():
-        print(f"{name}: {path}")
+        print(f"{name}: {args.output_dir / path.name}")
     return 0
 
 

@@ -1,7 +1,7 @@
 # CSE382 — Milestone 1 Progress Report
 **City Hotel Booking Demand (H2): data preparation and initial baseline experiments**
 
-Repository: https://github.com/ahmedtamer101/CSE382-City-Hotel-ML · Seed: 42 · Supervised test split: **not used**
+Repository: https://github.com/ahmedtamer101/CSE382-City-Hotel-ML · Seed: 42 · Model scoring: historical development splits. The historical archive records earlier descriptive holdout access.
 
 ---
 
@@ -17,13 +17,13 @@ Repository: https://github.com/ahmedtamer101/CSE382-City-Hotel-ML · Seed: 42 ·
 | Untuned baselines: ≥1 regression, ≥1 classification, ≥1 clustering | Done | `src/regression/`, `src/classification/`, `src/clustering/` |
 | Progress report (this file) | Done | `reports/milestone1_progress_report.md` |
 
-Automated checks: **81 pytest tests pass** on synthetic H2-shaped data (`python -m pytest -q`).
+The baseline audit recorded 80 passes and one Windows symlink skip.
 
 ## 2. Data understanding (summary of `reports/eda.md`)
 
 - 79,330 rows × 31 columns; cancellation rate ≈ 42 %, so accuracy alone is not a sufficient metric.
 - Missing values: `Company` 95.35 % (`NULL`), `Agent` 10.25 % (`NULL`), `Country` 24 rows, `Children` 4 rows.
-- 25,902 rows (32.65 %) are exact duplicates. There is no booking ID, so they are **kept** as real bookings but handled by the grouped split (Section 3).
+- 25,902 rows (32.65 %) match another complete record. Booking identity is unverified. Historical grouping retained them.
 - Unusual values: 167 zero-guest bookings, 331 zero-night stays, one extreme `ADR` of 5,400, and a spike of `ADR = 0` (complimentary stays).
 - Skewed variables: `LeadTime`, `DaysInWaitingList` (zero-inflated), stay-night counts and previous-booking counts. These are `log1p`-transformed before scaling.
 
@@ -33,19 +33,18 @@ Automated checks: **81 pytest tests pass** on synthetic H2-shaped data (`python 
 
 **Feature engineering (row-wise, no learned statistics):** `TotalNights`, `TotalGuests`, `WeekendNightRatio`, cyclical month (`ArrivalMonthSin/Cos`), `ArrivalDayOfWeek`, `HasKids`, `HasAgent`, `HasCompany`.
 
-**Split:** a stratified, **grouped** 60 / 20 / 20 split on `IsCanceled` (`StratifiedGroupKFold`, seed 42). Identical bookings share a `GroupId` and always fall in the same split, so no copy of a training row can appear in validation or test. CV inside the training data uses `StratifiedGroupKFold` with the same groups.
+**Split:** a stratified, **grouped** 60 / 20 / 20 split on `IsCanceled` (`StratifiedGroupKFold`, seed 42). The historical group key includes outcomes. Historical development partitions shared 491 regression and 681 default classification predictor vectors. CV inside the training data uses `StratifiedGroupKFold` with the same groups.
 
 | Split | Rows | Cancel rate | Mean ADR |
 |---|---:|---:|---:|
 | train | 47,719 | 42.02 % | 105.89 |
 | val | 15,814 | 42.73 % | 104.12 |
-| test | 15,629 | 40.11 % | 105.39 |
 
 **Preprocessing pipeline** (`build_preprocessor(task)`): median imputation → (`log1p` for skewed columns) → `StandardScaler`; binary flags passed through; categoricals go through constant "Unknown" imputation, then one-hot encoding with categories below 0.5 % of training rows grouped as "infrequent". Unseen categories at inference time are handled. Everything is fitted on the training split only, and the fitted preprocessors are saved with `joblib` for inference.
 
 Encoded sizes: regression 104 features, classification 82, clustering 32 in the shared contract (the clustering module's own design yields 45, see Section 5).
 
-The classification module (`src/classification/preprocessing.py`) was checked against the shared preprocessor on the validation split. It produces an identical 15,814 × 82 matrix (max absolute difference 0.0).
+The classification module (`src/classification/preprocessing.py`) was checked against the shared preprocessor on the validation split. It produces an identical 15,814 × 82 matrix (corrected comparison replay max absolute difference 8.88e-16 on validation).
 
 ## 4. Initial (untuned) results — validation split only
 
@@ -54,15 +53,15 @@ The classification module (`src/classification/preprocessing.py`) was checked ag
 |---|---:|---:|---:|
 | Linear Regression | 15.28 | 21.75 | 0.686 |
 
-The linear baseline explains about 69 % of ADR variance. RMSE is well above MAE, so a minority of bookings with large errors dominates the squared error. This points to non-linear models, which are planned for Milestone 2.
+The linear baseline explains about 69 % of ADR variance. The RMSE exceeds the MAE. Residual-level evidence would be needed to infer how much total error comes from the largest residuals.
 
 ### 4.2 Classification — target `IsCanceled`
-| Model | Accuracy | Precision | Recall | F1 | ROC-AUC | PR-AUC | 5-fold grouped CV ROC-AUC |
+| Model | Accuracy | Precision | Recall | F1 | ROC-AUC | Average precision | 5-fold grouped CV ROC-AUC |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Majority class (reference) | 0.573 | 0.000 | 0.000 | 0.000 | 0.500 | 0.427 | – |
 | Logistic Regression | 0.810 | 0.854 | 0.670 | 0.751 | 0.859 | 0.864 | 0.867 ± 0.006 |
 | Random Forest (200 trees) | 0.823 | 0.857 | 0.704 | 0.773 | 0.881 | 0.880 | 0.882 ± 0.007 |
-| HistGradientBoosting | 0.827 | 0.866 | 0.705 | 0.777 | 0.886 | 0.888 | 0.894 ± 0.006 |
+| HistGradientBoosting | 0.827 | 0.866 | 0.704 | 0.777 | 0.886 | 0.888 | 0.894 ± 0.006 |
 
 All models beat the majority baseline by about 24 accuracy points. Precision is higher than recall at the 0.5 threshold, so about 30 % of cancellations are missed. Threshold selection and class weighting are planned. Confusion matrices and ROC curves are in `reports/classification/figures/`.
 
@@ -92,13 +91,13 @@ The weak silhouette shows that k = 3 is not yet justified. Choosing k is part of
 | `AssignedRoomType`, `BookingChanges`, `RequiredCarParkingSpaces` — set or updated after confirmation; strongly linked to "did not cancel" in train (e.g. 0 % cancellations when parking > 0) | Removed from every task |
 | `IsCanceled` — future outcome for regression, label for clustering | Removed from regression and clustering |
 | `Country` — often confirmed only at check-in (PRT 65 % cancelled vs 27 % otherwise) | Removed from classification, kept for regression |
-| `DepositType` — "Non Refund" is 99.8 % cancelled | Kept for classification and reported with an ablation (ROC-AUC 0.886 → 0.881 without it). Removed from clustering |
+| `DepositType` — "Non Refund" is 99.8 % cancelled | Retained historically in both supervised tasks. Historical classifier ablation gives ROC-AUC 0.886 → 0.881. Excluded from dedicated K-Means and the proposed supervised contract |
 | `ADR`, `TotalOfSpecialRequests`, `DaysInWaitingList` — may be revised after booking | Kept and flagged. The strict ablation without them and `DepositType` gives ROC-AUC 0.835 |
-| Duplicate bookings across splits | Prevented by the grouped split and grouped CV |
+| Predictor vectors across splits | Historical grouping allowed shared model inputs. The proposed grouped development protocol isolates identical normalized vectors. |
 | Preprocessing leakage | All learned statistics are fitted on training data inside the pipeline. A test checks the scaler means |
-| Test-set reuse | The test split is loaded by no Milestone 1 script |
+| Test-set reuse | Prior descriptive access exists. Baseline model scoring used development files |
 
-**Open issue, to be resolved first in Milestone 2:** the clustering module uses its own, more conservative feature set. It also excludes `ADR` and `DaysInWaitingList` as possibly outcome-conditioned, and it keeps the 167 zero-guest rows. The supervised tasks keep those features. The team will agree on one documented position per feature, and clustering will move onto the shared cleaning and contract.
+**Open issue, to be resolved first in Milestone 2:** the clustering module uses its own, more conservative feature set. It also excludes `ADR` and `DaysInWaitingList` as possibly outcome-conditioned, and it keeps the 167 zero-guest rows. The supervised tasks keep those features. The corrected workflow preserves the dedicated K-Means representation. Any shared interface requires agreement on lineage and task-specific eligibility.
 
 ## 6. Member contributions (commit history on `main`)
 

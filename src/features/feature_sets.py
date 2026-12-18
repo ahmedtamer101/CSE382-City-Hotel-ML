@@ -1,9 +1,10 @@
-"""Task-specific feature contracts (the hand-off to Members 3, 4 and 5).
+"""Historical task contracts and the proposed confirmation-time revision.
 
 Prediction point for both supervised tasks: AT BOOKING CONFIRMATION — the
 booking has been entered in the PMS (and left the waiting list, if any), but the
 guest has not arrived and the final outcome (stay / cancel / no-show) is unknown.
-Only information available at that moment may be used as a predictor.
+The historical experiment definitions below include fields whose vintage does
+not support that prediction point. They remain available for reproduction.
 
 Column groups and how the preprocessor treats them:
   numeric      -> median impute -> StandardScaler
@@ -14,6 +15,12 @@ Column groups and how the preprocessor treats them:
 from __future__ import annotations
 
 TASKS = ("regression", "classification", "clustering")
+HISTORICAL = "milestone1"
+CONFIRMATION_V1 = "confirmation-v1"
+CONFIRMATION_RAW = (
+    "LeadTime", "ArrivalDateYear", "ArrivalDateMonth", "ArrivalDateDayOfMonth",
+    "Meal", "MarketSegment", "DistributionChannel", "ReservedRoomType", "Agent",
+)
 
 # Reasons are written once and reused in the contract JSON and the leakage audit.
 REASONS = {
@@ -108,27 +115,50 @@ FEATURE_SETS = {
 }
 
 
-def get_feature_set(task: str) -> dict:
+_CONFIRMATION_GROUPS = {
+    "numeric": ["ArrivalMonthSin", "ArrivalMonthCos"],
+    "skewed": ["LeadTime"],
+    "binary": ["HasAgent"],
+    "categorical": ["Meal", "MarketSegment", "DistributionChannel", "ReservedRoomType",
+                    "Agent", "ArrivalDayOfWeek"],
+}
+
+
+def get_feature_set(task: str, version: str = HISTORICAL) -> dict:
     if task not in FEATURE_SETS:
         raise ValueError(f"Unknown task '{task}'. Choose one of {TASKS}.")
-    return FEATURE_SETS[task]
+    if version == HISTORICAL:
+        return FEATURE_SETS[task]
+    if version != CONFIRMATION_V1 or task == "clustering":
+        raise ValueError(f"Unsupported contract {version!r} for {task}")
+    return {
+        "target": FEATURE_SETS[task]["target"],
+        "row_filter": ("Known positive stay length, finite ADR from 0 to 1000, "
+                       "and exclude known zero guests" if task == "regression"
+                       else "Valid binary cancellation label; exclude known zero guests "
+                            "irrespective of ADR or stay length"),
+        **{key: list(columns) for key, columns in _CONFIRMATION_GROUPS.items()},
+    }
 
 
-def feature_columns(task: str) -> list[str]:
-    fs = get_feature_set(task)
+def feature_columns(task: str, version: str = HISTORICAL) -> list[str]:
+    fs = get_feature_set(task, version)
     return fs["numeric"] + fs["skewed"] + fs["binary"] + fs["categorical"]
 
 
-def contract_as_dict() -> dict:
+def contract_as_dict(version: str = HISTORICAL) -> dict:
     out = {}
-    for task, fs in FEATURE_SETS.items():
+    tasks = TASKS if version == HISTORICAL else ("regression", "classification")
+    for task in tasks:
+        fs = get_feature_set(task, version)
         out[task] = {
+            "version": version,
             "target": fs["target"],
             "prediction_point": ("at booking confirmation (before arrival, outcome unknown)"
                                  if fs["target"] else "descriptive booking attributes, no outcome"),
             "row_filter": fs["row_filter"],
-            "input_columns": feature_columns(task),
+            "input_columns": feature_columns(task, version),
             "column_groups": {k: fs[k] for k in ("numeric", "skewed", "binary", "categorical")},
-            "excluded_with_reason": fs["excluded"],
+            "excluded_with_reason": fs.get("excluded", {}),
         }
     return out

@@ -1,13 +1,17 @@
 # Preprocessing Contract — hand-off to Members 3, 4 and 5
 
-## Regenerate everything
 
-```bash
-pip install -r requirements.txt
-# put the City Hotel file at data/H2.csv
-python -m src.preprocessing.run --config configs/preprocessing.yaml
-python -m pytest -q tests
-```
+## Development data interface
+
+Use `python -m src.preprocessing.run --task classification --manifest <development.json> --output-dir <new-directory>` (or `--task regression`). A custodian attests `scope: supervised-development-v1`, the task, `representation: engineered` or `raw`, and exactly two file entries, `train` and `val`, each with a path and SHA-256. The historical exports are engineered input rows. A raw manifest is appropriate for a preserved population of raw development rows with the task target. Develop splits only inside those inputs.
+
+`confirmation-v1` uses ordered lead time, season and weekday, reserved room, meal, market, channel and agency information. H2 cannot establish that the published versions equal their values at confirmation. The paired `predictor-groups-v1` protocol keeps identical normalized input vectors together within each task. Every learned transformation is fitted inside each training fold. `--export-transformed` saves optional training-fit train/validation matrices for single-split analysis. Use untransformed inputs for CV.
+
+For new booking inputs use `prepare_inference_frame(records, task, version="confirmation-v1")`; saved classification pipelines also accept the explicit `predict --raw` path. Absent Agent and Company stay missing during normalization and flags are derived from presence. The encoders handle optional values and unseen categories. A raw H2 alternative fixture requires explicit opt-in for structural EDA. The dedicated clustering loaders use the original source header and a fitting/profile projection.
+
+## Milestone 1 historical interface
+
+The paths and code examples below document the archived handoff. The old full-corpus exporter is available in the submitted revision. Its group key included outcomes. Historical classifier development splits contain identical predictor vectors across train and validation. The shared clustering export is a separate comparison reference with an ADR-dependent historical population and a different representation from dedicated K-Means.
 
 ## What you get
 
@@ -18,11 +22,11 @@ python -m pytest -q tests
 | `data/processed/classification/{train,val,test}.csv` | Raw model inputs + `IsCanceled` + `GroupId` |
 | `data/processed/clustering/clustering_all.csv` | All cleaned rows, clustering columns only (no outcome) |
 | `*_transformed.csv.gz` | Same rows already imputed/scaled/encoded (quick experiments only) |
-| `artifacts/preprocessing/*_preprocessor.joblib` | Preprocessors fitted on TRAIN only (for the app) |
+| `artifacts/preprocessing/*_preprocessor.joblib` | Supervised preprocessors fitted on train. The historical shared clustering preprocessor fitted all cleaned clustering rows. |
 | `outputs/preprocessing/feature_contract.json` | Input columns, column groups and every exclusion with its reason |
 | `outputs/preprocessing/split_summary.csv`, `cleaning_log.csv`, `leakage_checks_train.csv` | Tables for the report |
 
-`data/`, `artifacts/` are **not committed and not zipped** — anyone can regenerate them with the command above.
+Historical split membership and fitted artifacts have separate provenance. Retain the archived supervised holdout and model reports.
 
 ## Rules for every member
 
@@ -65,4 +69,4 @@ See `feature_contract.json` for the exact lists. Summary:
 | numeric | median imputation → StandardScaler |
 | skewed (LeadTime, nights, waiting days, previous bookings) | median imputation → log1p → StandardScaler |
 | binary flags | most-frequent imputation, kept as 0/1 |
-| categorical | missing → "Unknown" → OneHotEncoder, categories < 0.5 % of train grouped as "infrequent", unseen categories at inference → infrequent |
+| categorical | missing → "Unknown" → OneHotEncoder, categories < 0.5 % of train grouped as "infrequent", unseen categories at inference → infrequent if a pooled category exists, otherwise an all-zero block |

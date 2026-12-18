@@ -59,19 +59,19 @@ The plot omits 68.28% of fitted-space variance, so visual overlap or separation 
 ```powershell
 python --version  # exact recorded environment: Python 3.14.7
 python -m pip install -r requirements.txt -c constraints/clustering-milestone1.txt
-python -m src.clustering.experiment --dataset data/H2.csv --output-dir outputs/clustering
-python -m src.clustering.evaluation --dataset data/H2.csv --output-dir outputs/clustering --sample-size 3000 --seed 42
-python -m src.clustering.visualization --dataset data/H2.csv --output-dir outputs/clustering --sample-size 3000 --seed 42
+python -m src.clustering.experiment --dataset data/H2.csv --output-dir <new-baseline-directory>
+python -m src.clustering.evaluation --dataset data/H2.csv --output-dir <new-evaluation-directory> --baseline-reference-dir outputs/clustering --sample-size 3000 --seed 42
+python -m src.clustering.visualization --dataset data/H2.csv --output-dir <new-figures-directory> --baseline-reference-dir outputs/clustering --evaluation-reference-dir outputs/clustering --sample-size 3000 --seed 42
 python -m pytest -q
 ```
 
-The runners validate schema, row count, checksum, finite matrices, stored baseline consistency, label alignment, and bounded metric memory before writing official outputs. The official path is anchored to the repository independently of process CWD. Alternate datasets require explicit opt-in and a directory outside the official output tree. Numerical outputs are deterministic in the constrained recorded environment; timing fields remain machine- and load-dependent.
+The runners validate schema, row count, checksum, finite matrices, stored baseline consistency, label alignment, and bounded metric memory before publishing a fresh result directory. The official path is anchored to the repository independently of process CWD. Alternate datasets require explicit opt-in and a directory outside the official output tree. Numerical outputs are deterministic in the constrained recorded environment; timing fields remain machine- and load-dependent.
 
 ## Integration status and limitations
 
 The fetched `origin/main` at `17118fbd5f7cb6d361415d2d612f4312ccf39344` contains Member 2's clustering export, which removes 168 official rows and uses a different feature set and representation, including `ADR` and waiting-list information. The recommended boundary is that Member 2 owns a shared ordered H2 loader with schema/dataset checks and agreed safe normalization, but no row deletion or task-specific features; Member 5 owns all clustering-specific selection, engineering, preprocessing, K-Means, evaluation, and visualization. The normalized 79,330-row source frame would be passed to Member 5's builder. This canonical interface remains **pending explicit team approval**; no Member 2 file was changed.
 
-Separately, the same `origin/main` tracks `Classification.zip`, which contains train/validation/test CSVs and three fitted `.joblib` models. This is a team-level integration blocker outside Member 5's changes. The repository coordinator should remove the archive from tracked `main`, retain only source/report/aggregate outputs, and prevent submission archives from bypassing dataset/model ignore rules.
+The application ref still contains the earlier archive with legacy fitted models and splits. The audited base c3b7d3e has no tracked archive.
 
 The publication defines H2 as a retrospective day-prior-to-arrival/change-log snapshot. Selected party, night, meal, reserved-room, arrival-month, market, channel, and customer-type values can reflect lifecycle updates, so these are published-record segments rather than initial-booking customer segments. Other limitations are overlapping market/channel and guest-history fields, Euclidean feature weighting, the sampled silhouette, and the small cluster 2. Alternative cluster counts, stability analysis, tuning, and additional algorithms remain Milestone 2 work and were not added in this correction.
 

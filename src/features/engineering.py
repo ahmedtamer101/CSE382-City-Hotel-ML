@@ -1,7 +1,6 @@
 """Deterministic, row-wise feature engineering (no statistics learned -> no leakage).
 
-Each feature only uses columns of the SAME booking that are available at the
-prediction point, so it can be computed identically at training and inference.
+Each derived feature inherits the availability of its source fields.
 """
 from __future__ import annotations
 
@@ -26,7 +25,7 @@ ENGINEERED_FEATURES = {
 }
 
 
-def add_features(df: pd.DataFrame) -> pd.DataFrame:
+def add_features(df: pd.DataFrame, *, preserve_unknown: bool = False) -> pd.DataFrame:
     out = df.copy()
 
     month = out["ArrivalDateMonth"].map(MONTH_TO_NUM)
@@ -40,15 +39,24 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
         errors="coerce")
     out["ArrivalDayOfWeek"] = dates.dt.day_name()
 
-    weekend = out["StaysInWeekendNights"].fillna(0)
-    week = out["StaysInWeekNights"].fillna(0)
+    weekend = out["StaysInWeekendNights"]
+    week = out["StaysInWeekNights"]
+    if not preserve_unknown:
+        weekend, week = weekend.fillna(0), week.fillna(0)
     total = weekend + week
     out["TotalNights"] = total
     out["WeekendNightRatio"] = np.where(total > 0, weekend / total.where(total > 0, 1), 0.0)
 
-    kids = out["Children"].fillna(0) + out["Babies"].fillna(0)
-    out["TotalGuests"] = out["Adults"].fillna(0) + kids
-    out["HasKids"] = (kids > 0).astype(int)
+    party = out[["Adults", "Children", "Babies"]]
+    if not preserve_unknown:
+        party = party.fillna(0)
+    kids = party["Children"] + party["Babies"]
+    out["TotalGuests"] = party["Adults"] + kids
+    out["HasKids"] = (kids > 0).astype(float).where(kids.notna() | party["Children"].gt(0)
+                                                   | party["Babies"].gt(0))
+    out.loc[party["Children"].gt(0) | party["Babies"].gt(0), "HasKids"] = 1
+    if preserve_unknown:
+        out["WeekendNightRatio"] = out["WeekendNightRatio"].where(total.notna())
 
     agent = out["Agent"].astype("object")
     out["HasAgent"] = (agent.notna() & (agent != "None")).astype(int)

@@ -1,10 +1,11 @@
 # EDA summary (classification, target = IsCanceled)
 
+Historical Milestone 1 evidence. The original archival record described the holdout before the corrected development workflow. Zero historical GroupId overlap does not establish predictor-vector isolation.
+
 ## Split sizes and target balance
 - train: 47,719 rows, cancellation rate 0.420, 31,867 groups, 16,944 duplicate rows
 - val: 15,814 rows, cancellation rate 0.427, 10,621 groups, 5,353 duplicate rows
-- test: 15,629 rows, cancellation rate 0.401, 10,622 groups, 5,136 duplicate rows
-- GroupId overlap across splits: 0  (0 = no duplicate-booking leakage between splits)
+- Historical GroupId overlap across splits was zero. Identical model inputs appeared across development boundaries.
 
 ## Missing values (train)
 - Children: 4 (0.01%)

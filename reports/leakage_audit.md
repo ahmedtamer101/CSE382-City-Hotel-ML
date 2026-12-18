@@ -1,6 +1,6 @@
 # Leakage Audit — Preprocessing & Feature Design (Member 2)
 
-> All numbers come from `outputs/preprocessing/*.csv`, produced by `python -m src.preprocessing.run`
+> Historical Milestone 1 evidence. All numbers come from `outputs/preprocessing/*.csv`, produced by `python -m src.preprocessing.run`
 > on H2.csv (79,330 rows × 31 columns). Leakage checks use the **training split only** (47,719 rows).
 
 ## 1. Prediction points
@@ -29,34 +29,33 @@
 |---|---|---|
 | `IsCanceled` | Regression, Clustering | Future outcome at the ADR prediction point; outcome label for clustering. |
 | `ADR` | Regression | Target. |
-| `Country` | Classification only | Indirect leak: the guest's country is often only confirmed at check-in, so a default value (e.g. PRT) is more common for bookings that never arrive. Train split: PRT bookings are **65.44 %** cancelled (18,673 rows) vs **26.96 %** for all other countries. Kept for regression because its value is not determined by the ADR target. |
+| `Country` | Classification only | Indirect leak: the guest's country is often only confirmed at check-in, so a default value (e.g. PRT) is more common for bookings that never arrive. Train split: PRT bookings are **65.44 %** cancelled (18,673 rows) vs **26.96 %** for all other countries. Historical regression retained it. The confirmation-time contract excludes it from both supervised tasks because its confirmation vintage is unverified. |
 | `ArrivalDateYear` | Classification, Clustering | Calendar trend that will not repeat for future bookings. Kept for regression because prices rise year on year. |
-| `DepositType` | Clustering | "Non Refund" bookings are **99.79 %** cancelled (train split, 7,966 rows) vs 30.45 % otherwise, so clusters would be organised around an outcome proxy. It is kept for classification because the deposit type is genuinely known at booking time; **Member 4 should report an ablation without it**, since this pattern is unusual. |
+| `DepositType` | Clustering | "Non Refund" bookings are **99.79 %** cancelled (train split, 7,966 rows) vs 30.45 % otherwise, so clusters would be organised around an outcome proxy. Historical supervised fits used it. The H2 publication derives this field from payments through arrival or cancellation. The confirmation-time contract excludes it. |
 | `Company` | All | 95.35 % missing → replaced by `HasCompany`. |
 | `Agent` | Clustering | 224 IDs dominate distance metrics → `HasAgent` used instead. |
 
 ### Accepted with a documented risk
 
-* `TotalOfSpecialRequests`: requests can be added after booking. It is kept (strongest legitimate signal in EDA, r = −0.29 with cancellation), assuming the value is the snapshot at confirmation. Mention this in the report as a residual risk.
-* `ADR` as a classification input: the agreed rate is known at booking, so it is allowed.
-* `DaysInWaitingList`: known once the booking is confirmed, which is our prediction point.
+* `TotalOfSpecialRequests`: requests can be added after booking. It is kept (strongest legitimate signal in EDA, r = −0.29 with cancellation), under an unverified confirmation assumption. The confirmation-time contract excludes it.
+* `ADR` as a classification input: historical classification retained published ADR. It is transaction-derived and The confirmation-time contract excludes it. A quoted price would require a separately timestamped field.
+* `DaysInWaitingList`: the duration can be known at confirmation. The H2 CSV does not identify a verified confirmation population, so The confirmation-time contract excludes it.
 
 ## 3. How the workflow prevents leakage
 
 1. **Deterministic cleaning only before the split.** String stripping, "NULL" → missing, removal of impossible rows (zero guests, ADR > 1000) learn nothing from the data.
 2. **Feature engineering is row-wise** (`TotalNights`, `TotalGuests`, cyclical month, weekday, flags). No means, frequencies or target statistics are used.
-3. **Grouped, stratified 60/20/20 split** (`StratifiedGroupKFold`, seed 42). 32.65 % of rows are exact duplicates; identical bookings share a `GroupId` and always fall in the same split, so the test set never contains a copy of a training row. Stratified on `IsCanceled` so the cancellation rate is similar in every split.
+3. **Grouped, stratified 60/20/20 split** (`StratifiedGroupKFold`, seed 42). The historical key includes outcomes. Group disjointness alone allows identical model inputs across development partitions and folds. Stratified on `IsCanceled` so the cancellation rate is similar in every split.
 
 | Split | Rows | Share | Cancel rate | Mean ADR | Unique groups |
 |---|---|---|---|---|---|
 | train | 47,719 | 60.28 % | 42.02 % | 105.89 | 31,867 |
 | val | 15,814 | 19.98 % | 42.73 % | 104.12 | 10,621 |
-| test | 15,629 | 19.74 % | 40.11 % | 105.39 | 10,622 |
 
-The test cancel rate is ~2 points lower because whole duplicate groups (often large, cancelled group bookings) must stay together; this is the expected cost of preventing duplicate leakage.
+The archival report records earlier descriptive holdout access.
 4. **All learned preprocessing is fitted on the training split only**: median imputation, log1p + `StandardScaler`, one-hot categories and the "infrequent" grouping threshold. Validation/test are only transformed. A unit test checks that scaler means equal the training means.
 5. **Inside cross-validation**, members must put `build_preprocessor(task)` *inside* a `Pipeline` so it is re-fitted on each training fold, and pass `groups=GroupId` to `GroupKFold` / `StratifiedGroupKFold`.
-6. **Test set is untouched in Milestone 1.** Tuning (M2) uses validation or CV on train(+val) only; the test split is scored once for the final table.
+6. **Evaluation scope.** Historical model scores used development files. Prior descriptive holdout access is recorded in the historical archive. Final scoring requires separate authorization.
 7. **PCA / LDA (Member 5)** must be added as a pipeline step after the preprocessor, so they are fitted on training folds only; LDA must use training labels only.
 8. **Clustering** never receives `IsCanceled` or `ReservationStatus`; cluster hyper-parameters are chosen with silhouette / Davies–Bouldin, not with labels.
 
@@ -74,14 +73,14 @@ The test cancel rate is ~2 points lower because whole duplicate groups (often la
 |---|---|---|
 | Raw H2.csv | 0 | 79,330 |
 | ADR < 0 | 0 | 79,330 |
-| ADR > 1000 (single 5,400 data-entry error) | 1 | 79,329 |
+| ADR > 1000 (historical removal of one 5,400 value) | 1 | 79,329 |
 | Zero guests (Adults + Children + Babies = 0) | 167 | 79,162 |
 | Regression only: 0-night stays (ADR undefined) | 264 | 78,898 |
 
 ## 6. Model input size after preprocessing (no missing values remain)
 
-| Task | Rows (train / val / test) | Input columns | Features after encoding |
+| Task | Rows (train / val) | Input columns | Features after encoding |
 |---|---|---|---|
-| Regression (ADR) | 47,572 / 15,768 / 15,558 | 31 | 104 |
-| Classification (IsCanceled) | 47,719 / 15,814 / 15,629 | 30 | 82 |
+| Regression (ADR) | 47,572 / 15,768 | 31 | 104 |
+| Classification (IsCanceled) | 47,719 / 15,814 | 30 | 82 |
 | Clustering | 79,162 (all rows) | 17 | 32 |
