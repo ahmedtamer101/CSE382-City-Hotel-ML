@@ -22,12 +22,13 @@ An untuned `LinearRegression` model was fitted on the training split and evaluat
 
 The validation R² indicates that the model explains about 68.56% of ADR variance in this split. The RMSE is higher than the MAE, suggesting some larger prediction errors affect the squared-error metric more strongly.
 
+
 ## Reproduction
 
-From the repository root, run:
+This validation table used the historical predictors and partition, including published `DepositType`. Run an isolated replay with verified historical train and validation matrices.
 
-```bash
-python src/regression/regression_baseline.py
-the script expect the transformed train and validation file under data/processed/regression/ .
-scope and limitation
-this is an untuned baseline evaluated on validation data; the test split has not been used. linear regression may not capture nonlinear relationships or feature interactions. further model comparisons and tuning are planned for milestone 2  
+```powershell
+python -m src.regression.regression_baseline --train <train_transformed.csv.gz> --validation <val_transformed.csv.gz> --output-dir <new-directory>
+```
+
+For the proposed contract, run `python -m src.regression.regression_baseline --manifest <development.json> --output-dir <new-directory>` after approval. The module fits a fresh encoder in each training fold. Historical validation metrics require reproduction and do not carry over to the proposed contract. Earlier source and tables are preserved in the submitted revision.
