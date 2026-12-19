@@ -36,7 +36,8 @@ python -B main.py --help
 
 python -B main.py analyze                                     # saved EDA
 python -B main.py analyze --data data\H2.csv --out <new-dir>  # new structural EDA
-python -B main.py prepare --task classification --manifest <development.json> --output-dir <new-dir>
+# prepare needs an external dev.json manifest (not in the repo) and prints nothing on success
+python -B main.py prepare --task classification --manifest <dev.json> --output-dir <new-dir>
 python -B main.py compare --task all                          # regression | classification | clustering | all
 python -B main.py evaluate --task regression                  # regression | classification | clustering
 python -B main.py cluster --algorithm kmeans                  # kmeans | agglomerative | gmm
@@ -57,7 +58,7 @@ python -B -m pytest -q -p no:cacheprovider                    # tests
 
 ## Saved evidence and fitted artifacts
 
-Result evidence and fitted pipelines are **not in the repository or the submission ZIP**; they are kept outside it. The saved-result views, `predict`, `preflight` and the dashboard's result and prediction pages need them. By default they are looked up beside the repository folder, and fitted pipeline paths come from the representation manifest. To point elsewhere, set the variables below. The application verifies published SHA-256 values. See the [application guide](docs/application.md).
+The verified evidence folders and fitted pipelines are **not in the repository or the submission ZIP**; they are kept outside it. Read-only copies of the aggregate results are in [`reports/milestone2/results/`](reports/milestone2/results/). The saved-result views, `predict`, `preflight` and the dashboard's result and prediction pages need them. By default they are looked up beside the repository folder, and fitted pipeline paths come from the representation manifest. To point elsewhere, set the variables below. The application verifies published SHA-256 values. See the [application guide](docs/application.md).
 
 | Variable | Points to |
 |---|---|
@@ -102,7 +103,7 @@ The supervised and PCA/LDA experiments need the **hash-pinned development data**
 │   ├── dimensionality_reduction/  # PCA/LDA comparison
 │   └── application/               # CLI commands, inference, dashboard
 ├── tests/                         # pytest suite
-├── docs/                          # application guide, task plan
+├── docs/                          # application guide
 ├── reports/                       # written reports
 ├── outputs/                       # committed EDA and baseline tables and figures
 ├── notebooks/                     # exploration only
@@ -125,4 +126,4 @@ In [`reports/milestone2/`](reports/milestone2/):
 
 ## Git workflow
 
-Create a short branch per change and open every pull request into `milestone2/integration`. Nobody pushes to `main` directly. Never commit datasets, environments, trained models or secrets.
+Create a short branch per change and open a pull request. The Milestone 2 task pull requests went into `milestone2/integration`; the final integration and documentation pull requests went into `main`. Nobody pushes to `main` directly. Never commit datasets, environments, trained models or secrets.
