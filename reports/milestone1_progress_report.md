@@ -111,7 +111,7 @@ The weak silhouette shows that k = 3 is not yet justified. Choosing k is part of
 
 ## 7. Plan for Milestone 2 (due Friday 11 December 2026)
 
-Full task split with owners and estimates: [`docs/milestone2_task_plan.md`](../docs/milestone2_task_plan.md).
+Team responsibilities are listed in the [README](../README.md#team).
 
 - **Regression and classification:** at least 3 model families each (including Random Forest and a gradient-boosted model), each with baseline and tuned results. Tuning uses grouped CV on train (+ val) with documented search spaces and metrics. The test split is scored once, for the final table.
 - **PCA / LDA:** explained-variance analysis and the number of components kept; at least 2 supervised models with and without PCA; original vs PCA vs LDA for one classifier. All of them run as pipeline steps.

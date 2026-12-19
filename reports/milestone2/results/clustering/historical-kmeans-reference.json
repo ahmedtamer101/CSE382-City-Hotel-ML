@@ -1,0 +1,19 @@
+{
+  "run_id": "20261213-050457-80139cfa",
+  "fit_rows": 79330,
+  "k": 3,
+  "iterations": 31,
+  "cluster_sizes": [
+    19651,
+    54289,
+    5390
+  ],
+  "inertia": 575905.1184983638,
+  "silhouette": 0.18497227765253998,
+  "silhouette_population": "historical fitted-label stratified sample of 3,000 rows",
+  "davies_bouldin": 2.0046722671496835,
+  "davies_bouldin_population": "full H2",
+  "pca_explained_variance_ratio_sum": 0.317193183963,
+  "pca_fit_population": "full H2",
+  "model_serialized": false
+}

@@ -1,0 +1,32 @@
+task,family,representation,partition,fold,width_evidence,fit_rows,original_features,model_features,feature_reduction_fraction,retained_variance,estimated_fit_workspace_bytes
+regression,hist_gradient_boosting,original,cv,1.0,matched fold preprocessing,28853,56,56,0.0,,
+regression,hist_gradient_boosting,original,cv,2.0,matched fold preprocessing,28961,55,55,0.0,,
+regression,hist_gradient_boosting,original,cv,3.0,matched fold preprocessing,28998,54,54,0.0,,
+regression,hist_gradient_boosting,original,cv,4.0,matched fold preprocessing,29110,57,57,0.0,,
+regression,hist_gradient_boosting,original,cv,5.0,matched fold preprocessing,29154,56,56,0.0,,
+regression,hist_gradient_boosting,original,outer_train,,fitted pipeline,36269,54,54,0.0,,
+regression,hist_gradient_boosting,pca,cv,1.0,fitted pipeline,28853,56,16,0.7142857142857143,0.9142690017450934,103509504.0
+regression,hist_gradient_boosting,pca,cv,2.0,fitted pipeline,28961,55,15,0.7272727272727273,0.9018201543360107,102039520.0
+regression,hist_gradient_boosting,pca,cv,3.0,fitted pipeline,28998,54,15,0.7222222222222222,0.9007613952865484,100310400.0
+regression,hist_gradient_boosting,pca,cv,4.0,fitted pipeline,29110,57,15,0.736842105263158,0.9009472984803788,106297248.0
+regression,hist_gradient_boosting,pca,cv,5.0,fitted pipeline,29154,56,15,0.7321428571428572,0.9001895269024109,104588288.0
+regression,hist_gradient_boosting,pca,outer_train,,fitted pipeline,36269,54,15,0.7222222222222222,0.9019769595323577,125438976.0
+classification,logistic_regression,original,cv,1.0,matched fold preprocessing,29008,56,56,0.0,,
+classification,logistic_regression,original,cv,2.0,matched fold preprocessing,29005,57,57,0.0,,
+classification,logistic_regression,original,cv,3.0,matched fold preprocessing,29008,56,56,0.0,,
+classification,logistic_regression,original,cv,4.0,matched fold preprocessing,29007,57,57,0.0,,
+classification,logistic_regression,original,cv,5.0,matched fold preprocessing,29004,55,55,0.0,,
+classification,logistic_regression,original,outer_train,,fitted pipeline,36258,56,56,0.0,,
+classification,logistic_regression,pca,cv,1.0,fitted pipeline,29008,56,16,0.7142857142857143,0.9137110544423654,104065024.0
+classification,logistic_regression,pca,cv,2.0,fitted pipeline,29005,57,16,0.7192982456140351,0.9138295409959785,105914208.0
+classification,logistic_regression,pca,cv,3.0,fitted pipeline,29008,56,15,0.7321428571428572,0.9009297900162405,104065024.0
+classification,logistic_regression,pca,cv,4.0,fitted pipeline,29007,57,16,0.7192982456140351,0.9132028563299328,105921504.0
+classification,logistic_regression,pca,cv,5.0,fitted pipeline,29004,55,15,0.7272727272727273,0.9009530573832728,102190880.0
+classification,logistic_regression,pca,outer_train,,fitted pipeline,36258,56,15,0.7321428571428572,0.9000435860217892,130049024.0
+classification,logistic_regression,lda,cv,1.0,fitted pipeline,29008,56,1,0.9821428571428571,,104065024.0
+classification,logistic_regression,lda,cv,2.0,fitted pipeline,29005,57,1,0.9824561403508771,,105914208.0
+classification,logistic_regression,lda,cv,3.0,fitted pipeline,29008,56,1,0.9821428571428571,,104065024.0
+classification,logistic_regression,lda,cv,4.0,fitted pipeline,29007,57,1,0.9824561403508771,,105921504.0
+classification,logistic_regression,lda,cv,5.0,fitted pipeline,29004,55,1,0.9818181818181818,,102190880.0
+classification,logistic_regression,lda,outer_train,,fitted pipeline,36258,56,1,0.9821428571428571,,130049024.0
+classification,hist_gradient_boosting,incumbent_original,outer_train,,fitted pipeline,36258,56,56,0.0,,

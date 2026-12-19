@@ -44,6 +44,7 @@ k = 2 has the highest silhouette in every group. For Ward the Davies-Bouldin ind
 
 - Small cluster (about 7.3% of bookings): long lead time (median 207 days), 2 nights, about 50% Groups market segment, about 19% repeat guests.
 - Large cluster (about 92.7%): median lead time about 70 days, 3 nights, about 52% Online TA.
+- Previous cancellations: the small cluster has a median of 1, against 0 for the large cluster.
 
 ## Limitations
 
@@ -51,4 +52,4 @@ Silhouette values are low to moderate and the clusters are unbalanced. Ward cann
 
 ## Verification
 
-Package SHA-256 and manifest verified, 144 tests passing (2 skipped). Author verification of the results: to be recorded by Islam Amir in the pull request.
+Package SHA-256 and manifest verified; the combined test suite passes (see README).
