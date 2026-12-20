@@ -112,7 +112,7 @@ The supervised and PCA/LDA experiments need the **hash-pinned development data**
 
 ## Reports
 
-The final project report is **`reports/final_report.pdf`** (to be added).
+The final project report is **`reports/final_report.pdf`**.
 
 In [`reports/`](reports/):
 
