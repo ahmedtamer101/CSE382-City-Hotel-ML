@@ -87,6 +87,14 @@ Run each as `python -B -m <module> <stage>`; `--help` lists the options.
 
 The supervised and PCA/LDA experiments need the **hash-pinned development data**, which is also outside the repository. Use Python 3.14.7 and scikit-learn 1.9.1 for anything involving the saved artifacts. Newly generated binaries need independent verification and an updated publication record before the application will use them.
 
+### Final holdout record
+
+`src/evaluation/` holds the code used for the final holdout run: `holdout_isolation.py` and `quarantine.py` removed development rows whose predictors also appear in the holdout, and `final_holdout.py` (with `final_protocol.py` and `final_evidence.py`) scored it. Its settings are in `configs/final-evaluation-v1.json`. The only change since the run is two renamed imports.
+
+The scoring command is locked to the original branch, source files and local results, so it will not re-run from this repository.
+
+The historical train/validation/test split, whose test part is the final holdout, needs **scikit-learn 1.7.2**. Version 1.9.1 produces different split sizes.
+
 ## Repository structure
 
 ```text
